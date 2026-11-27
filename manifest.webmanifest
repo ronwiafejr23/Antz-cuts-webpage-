@@ -1,7 +1,7 @@
 {
   "name": "Antz Cuts",
   "short_name": "Antz Cuts",
-  "description": "Book a cut with Anthony by chatting with the AI assistant. Hold your chair with PayPal.",
+  "description": "Book a cut with Anthony and hold your chair with PayPal.",
   "start_url": "/book.html?source=app",
   "scope": "/",
   "display": "standalone",

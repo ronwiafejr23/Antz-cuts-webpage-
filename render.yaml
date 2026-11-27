@@ -1,5 +1,5 @@
 # Render Blueprint: render.com > New > Blueprint > pick this repo.
-# Render asks me for the three secret values below; I never put them in GitHub.
+# Render asks me for the two secret values below; I never put them in GitHub.
 services:
   - type: web
     name: antz-cuts
@@ -12,8 +12,6 @@ services:
       - key: PAYPAL_CLIENT_ID
         sync: false
       - key: PAYPAL_CLIENT_SECRET
-        sync: false
-      - key: GEMINI_API_KEY
         sync: false
       - key: PAYPAL_ENV
         value: sandbox

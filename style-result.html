@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Antz Cuts | Your Result</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0e0e0f">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Antz Cuts">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+
+  <style>
+    /* ===== STYLE FINDER RESULT (page-only styles) ===== */
+    .result { max-width: 760px; text-align: center; }
+    .hero + section { padding-top: 0; }
+    .done {
+      display: grid;
+      place-items: center;
+      width: 72px;
+      height: 72px;
+      margin: 0 auto var(--space-sm);
+      border-radius: 50%;
+      background: var(--color-accent);
+      color: #111;
+      font-size: 2.2rem;
+    }
+    .shape-why { color: var(--color-muted); max-width: 520px; margin: var(--space-sm) auto 0; }
+    .picks { text-align: left; margin-top: var(--space-md); }
+    .picks .top-pick { border-color: var(--color-accent); }
+    .picks .btn { margin-top: auto; text-align: center; }
+    .note { margin-top: var(--space-md); color: var(--color-muted); }
+    .note a { color: var(--color-accent); font-weight: 600; }
+    .again { margin-top: var(--space-md); }
+  </style>
+</head>
+<body>
+
+  <header>
+    <nav class="container nav">
+      <a href="index.html" class="logo">ANTZ<span>_</span>CUTS</a>
+      <ul class="nav-links">
+        <li><a href="index.html">Home</a></li>
+        <li><a href="about.html">About</a></li>
+        <li><a href="style-finder.html" class="active">Style Finder</a></li>
+        <li><a href="contact.html">Contact</a></li>
+        <li><a href="book.html" class="btn btn-primary">Book Now</a></li>
+      </ul>
+    </nav>
+    <div class="pole"></div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container result">
+        <div class="done" aria-hidden="true">✓</div>
+        <p class="eyebrow" id="result-label">Scan complete</p>
+        <h1 id="shape-name">Your result</h1>
+        <p class="shape-why" id="shape-why"></p>
+      </div>
+    </section>
+
+    <section>
+      <div class="container result">
+        <div class="section-head">
+          <p class="eyebrow">Anthony's picks for you</p>
+          <h2>Book a service</h2>
+        </div>
+        <div class="services picks" id="picks"></div>
+        <p class="note">New client? Your <a href="book.html?service=first">first haircut</a> has its own price.
+          Booking for a child 11 or under? Pick the <a href="book.html?service=kids">Kids Haircut</a>.</p>
+        <a href="style-finder.html#finder" class="btn btn-ghost again">Scan Again</a>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container foot">
+      <span>&copy; 2026 Antz Cuts &middot; Anthony Williams</span>
+      <div class="socials">
+        <a href="https://www.instagram.com/antz_cuts" target="_blank">Instagram</a>
+        <a href="https://www.tiktok.com/@antzcuts" target="_blank">TikTok</a>
+        <a href="#" target="_blank">Facebook</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="booking.js"></script>
+  <script>
+    /* Anthony's picks: each one is a service id from SERVICES in booking.js,
+       so names, prices and times always match the booking page.
+       The first pick in each list is the top pick. */
+    const RESULTS = {
+      oval: {
+        name: "Oval",
+        why: "Balanced proportions, with a slightly narrower jaw than cheeks. Almost any look works on you.",
+        picks: [
+          ["adult",   "Your shape suits almost any cut, so start with a fresh one."],
+          ["beardmu", "Shapes your facial hair to keep that balance."],
+          ["brows",   "A clean finish around the eyes."],
+        ],
+      },
+      round: {
+        name: "Round",
+        why: "Width and length are close, with soft angles. Height on top and tight sides make the face look longer.",
+        picks: [
+          ["adult", "Ask for height on top with tight sides."],
+          ["beard", "A shaped beard can add length and definition."],
+          ["brows", "Sharper brows add definition."],
+        ],
+      },
+      square: {
+        name: "Square",
+        why: "Strong, wide jawline with a broad forehead. Clean, sharp looks show off the jaw.",
+        picks: [
+          ["adult", "Ask for a short, sharp cut."],
+          ["shave", "A clean shave shows off your jawline."],
+          ["mus",   "A neat mustache keeps the jaw in view."],
+        ],
+      },
+      oblong: {
+        name: "Oblong",
+        why: "Your face is longer than it is wide. Some fullness on the sides and less height on top keep things balanced.",
+        picks: [
+          ["adult", "Ask for fuller sides and not much height."],
+          ["mus",   "A mustache breaks up the length of your face."],
+          ["brows", "Tidy brows draw the eye across your face."],
+        ],
+      },
+      heart: {
+        name: "Heart",
+        why: "Wider forehead with a narrower chin. A textured fringe and some fullness lower down balance it out.",
+        picks: [
+          ["adult", "Ask for a textured fringe to balance the forehead."],
+          ["beard", "A beard adds fullness around a narrow chin."],
+          ["brows", "A clean finish around the eyes."],
+        ],
+      },
+      diamond: {
+        name: "Diamond",
+        why: "Cheekbones are the widest part, with a narrower forehead and jaw. Fullness at the forehead and chin evens things out.",
+        picks: [
+          ["adult",   "Ask for some fullness on top and at the front."],
+          ["beardmu", "Adds width around the chin."],
+          ["brows",   "Frames your upper face."],
+        ],
+      },
+    };
+
+    const params = new URLSearchParams(location.search);
+    const key = params.get("shape");
+
+    if (!Object.hasOwn(RESULTS, key)) {
+      location.replace("style-finder.html");   // opened without a result: back to the scanner
+    } else {
+      const result = RESULTS[key];
+      const scanned = params.get("scanned") === "1";
+      document.querySelector("#result-label").textContent = scanned ? "Scan complete" : "Your picks are ready";
+      document.querySelector("#shape-name").textContent = `${result.name} face`;
+      document.querySelector("#shape-why").textContent = result.why;
+      document.querySelector("#picks").innerHTML = result.picks.map(([id, why], i) => {
+        const svc = getService(id);
+        return `
+          <div class="service ${i === 0 ? "top-pick" : ""}">
+            ${i === 0 ? `<span class="tag">Top pick</span>` : ""}
+            <div class="top"><h3>${svc.name}</h3><span class="price">${svc.price}</span></div>
+            <small>${svc.minutes} min</small>
+            <p>${why}</p>
+            <a class="btn ${i === 0 ? "btn-primary" : "btn-ghost"}" href="book.html?service=${svc.id}">Book this</a>
+          </div>`;
+      }).join("");
+    }
+  </script>
+  <script src="app.js"></script>
+</body>
+</html>

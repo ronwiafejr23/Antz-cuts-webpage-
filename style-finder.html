@@ -18,12 +18,7 @@
   <style>
     /* ===== STYLE FINDER (page-only styles) ===== */
     [hidden] { display: none !important; }   /* .btn's display would otherwise override hidden */
-    .finder {
-      display: grid;
-      grid-template-columns: 1.1fr 1fr;
-      gap: 32px;
-      align-items: start;
-    }
+    .finder { max-width: 520px; }
 
     .privacy {
       display: flex;
@@ -54,6 +49,23 @@
       object-fit: cover;
     }
     .stage video { transform: scaleX(-1); }   /* selfie mirror */
+
+    /* basic scanner: one line sweeping down the photo */
+    .scan-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      height: 3px;
+      background: var(--color-accent);
+      box-shadow: 0 0 18px 6px rgba(212, 162, 76, 0.55);
+      pointer-events: none;
+      animation: sweep 1.2s ease-in-out infinite alternate;
+    }
+    @keyframes sweep { to { top: calc(100% - 3px); } }
+    @media (prefers-reduced-motion: reduce) {
+      .scan-line { animation: none; top: 50%; }
+    }
 
     /* oval guide so people line their face up */
     .guide {
@@ -107,7 +119,7 @@
       font-size: 0.9rem;
     }
 
-    /* chips: hair type + face shape override */
+    /* chips: skip the scan and pick a face shape */
     .chips {
       display: flex;
       flex-wrap: wrap;
@@ -125,61 +137,12 @@
       cursor: pointer;
     }
     .chip:hover { border-color: var(--color-accent); }
-    .chip.selected {
-      background: var(--color-accent);
-      border-color: var(--color-accent);
-      color: #111;
-    }
     .label {                     /* same look as .eyebrow */
       color: var(--color-accent);
       font-size: 0.8rem;
       font-weight: 600;
       letter-spacing: 3px;
       text-transform: uppercase;
-    }
-
-    /* results */
-    .shape-name {
-      font-family: var(--font-display);
-      font-size: 3.2rem;
-      line-height: 1;
-      margin: 6px 0 8px;
-    }
-    .shape-why { color: var(--color-muted); margin-bottom: var(--space-md); }
-
-    .measure {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      margin-bottom: var(--space-md);
-    }
-    .measure div {
-      padding: 10px;
-      text-align: center;
-      background: var(--color-bg);
-      border: 1px solid var(--color-border);
-      border-radius: 10px;
-    }
-    .measure b { display: block; font-size: 1.1rem; }
-    .measure span { color: var(--color-muted); font-size: 0.75rem; }
-
-    /* cut picks reuse the Home page .services / .service cards */
-    .cuts { grid-template-columns: 1fr; }
-    .cuts .service { background-color: var(--color-bg); }
-    .cuts .service.top-pick { border-color: var(--color-accent); }
-    .cuts .service .btn {
-      align-self: flex-start;
-      margin-top: 8px;
-      padding: 9px 18px;
-      font-size: 0.9rem;
-    }
-    .cuts .price { font-size: 0.95rem; }
-
-    .empty { color: var(--color-muted); }
-
-    @media (max-width: 760px) {
-      .finder { grid-template-columns: 1fr; }
-      .shape-name { font-size: 2.6rem; }
     }
   </style>
 </head>
@@ -204,7 +167,7 @@
     <section class="hero">
       <div class="container">
         <h1>Find your cut.<br>In seconds.</h1>
-        <p>Snap a selfie and the Style Finder maps your face shape, then picks the cuts that will look best on you.</p>
+        <p>Snap a selfie, let the Style Finder scan it, and see which of Anthony's services fit you best.</p>
         <div class="actions">
           <a href="#finder" class="btn btn-primary">Start the Scan</a>
           <a href="index.html#services" class="btn btn-ghost">View Services</a>
@@ -217,12 +180,12 @@
       <div class="container">
         <div class="section-head">
           <p class="eyebrow">How it works</p>
-          <h2>Scan &middot; Match &middot; Book</h2>
+          <h2>Scan &middot; Result &middot; Book</h2>
         </div>
       </div>
       <div class="container finder">
 
-        <!-- LEFT: camera / photo -->
+        <!-- Scanner: camera / photo -->
         <div>
           <div class="privacy">🔒 Your photo never leaves your phone. Everything runs right here in your browser.</div>
 
@@ -230,6 +193,7 @@
             <video id="video" playsinline muted hidden></video>
             <canvas id="canvas" hidden></canvas>
             <div class="guide" id="guide" hidden></div>
+            <div class="scan-line" id="scan-line" hidden></div>
             <div class="stage-msg" id="stage-msg">
               <div><b>📸 Ready?</b>Face the camera straight on, hair pulled back off your forehead, good lighting.</div>
             </div>
@@ -243,19 +207,9 @@
             </label>
             <button class="btn btn-ghost" id="btn-retake" hidden>Retake</button>
           </div>
-          <p class="status" id="status">Loading the face scanner…</p>
-        </div>
+          <p class="status" id="status" aria-live="polite">Loading the face scanner…</p>
 
-        <!-- RIGHT: results -->
-        <div class="card">
-          <p class="label">Your hair type</p>
-          <div class="chips" id="hair-chips"></div>
-
-          <div id="results">
-            <p class="empty">Scan your face or pick a face shape below to see your recommended cuts.</p>
-          </div>
-
-          <p class="label" style="margin-top: var(--space-md);">Not right? Pick your shape</p>
+          <p class="label" style="margin-top: var(--space-md);">No camera? Pick your face shape</p>
           <div class="chips" id="shape-chips"></div>
         </div>
 
@@ -284,20 +238,17 @@
 
   <script type="module">
     /* ======================================================================
-       ANTZ CUTS STYLE FINDER
-       Uses Google MediaPipe Face Landmarker (runs fully in the browser).
+       ANTZ CUTS STYLE FINDER (scanner)
        1. Get a photo (camera or upload) onto a canvas
-       2. Find 478 face landmarks
-       3. Measure face length + forehead / cheek / jaw widths
-       4. Classify face shape, then recommend cuts for shape + hair type
+       2. Show a simple scan line while Google MediaPipe Face Landmarker
+          (runs fully in the browser) finds the face
+       3. Work out the face shape, then open style-result.html with it
        ====================================================================== */
-    import { FaceLandmarker, FilesetResolver }
-      from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+    const MEDIAPIPE = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+    const SCAN_MS = 2400;   // shortest time the scan line stays on screen
 
     /* ---------- SETTINGS (edit these) ---------- */
-
-    // Where "Book this cut" goes. Swap in the Square / Goldie link later.
-    const BOOK_URL = "book.html?service=adult";
 
     // Tuning knobs for face-shape detection. Test on a few friends and adjust.
     const THRESHOLDS = {
@@ -316,82 +267,23 @@
       jawL: 172, jawR: 397,           // jaw angles
     };
 
-    /* ---------- RECOMMENDATIONS ---------- */
-
-    const SHAPES = {
-      oval: {
-        name: "Oval",
-        why: "Balanced proportions, with a slightly narrower jaw than cheeks. Almost any cut works, so you get to pick your vibe.",
-        cuts: {
-          straight: ["Classic Taper", "Textured Crop", "Side Part with Low Fade"],
-          curly:    ["Curly Top with Mid Fade", "Taper with Sponge Twists", "Short Curly Crop"],
-          coily:    ["Waves with Low Taper", "Temple Fade", "High Top Fade"],
-        },
-      },
-      round: {
-        name: "Round",
-        why: "Width and length are close, with soft angles. Height on top and tight sides make the face look longer and more defined.",
-        cuts: {
-          straight: ["High Fade with Quiff", "Pompadour", "Faux Hawk"],
-          curly:    ["High Fade with Curly Top", "Curly Faux Hawk", "Drop Fade with Volume"],
-          coily:    ["High Top Fade", "Burst Fade Mohawk", "Sponge Twists with Skin Fade"],
-        },
-      },
-      square: {
-        name: "Square",
-        why: "Strong, wide jawline with a broad forehead. Clean, sharp cuts show off the jaw, and a lineup really pops on you.",
-        cuts: {
-          straight: ["Crew Cut", "Undercut with Slick Back", "Buzz Cut"],
-          curly:    ["Low Fade with Short Curls", "Curly Undercut", "Taper with Defined Curls"],
-          coily:    ["Caesar Cut with Sharp Lineup", "360 Waves", "Low Bald Fade"],
-        },
-      },
-      oblong: {
-        name: "Oblong",
-        why: "Your face is longer than it is wide. Keep some fullness on the sides and skip extra height so things stay balanced.",
-        cuts: {
-          straight: ["Low Taper with Fringe", "Side Part (no fade)", "Ivy League"],
-          curly:    ["Low Taper with Curly Fringe", "Medium Curls, Low Fade", "Curly Shag"],
-          coily:    ["Low Taper Afro", "Caesar Cut", "Low Fade with Waves"],
-        },
-      },
-      heart: {
-        name: "Heart",
-        why: "Wider forehead with a narrower chin. Textured fringe and some side volume balance out the forehead.",
-        cuts: {
-          straight: ["Textured Fringe", "Messy Crop with Low Fade", "Side-Swept Taper"],
-          curly:    ["Curly Fringe with Low Taper", "Medium Curls", "Drop Fade with Fringe"],
-          coily:    ["Low Taper with Twists", "Mid Fade with Waves", "Short Afro with Taper"],
-        },
-      },
-      diamond: {
-        name: "Diamond",
-        why: "Cheekbones are the widest part, with a narrower forehead and jaw. Fullness on top and at the forehead evens things out.",
-        cuts: {
-          straight: ["Textured Fringe", "Mid Fade with Volume", "Side Part with Taper"],
-          curly:    ["Curly Fringe Mid Fade", "Curly Top Taper", "Medium Length Curls"],
-          coily:    ["Mid Fade with Sponge Twists", "Temple Fade with Waves", "Short Afro with Lineup"],
-        },
-      },
-    };
-
-    const HAIR_TYPES = { straight: "Straight / Wavy", curly: "Curly", coily: "Coily / Kinky" };
+    const SHAPES = { oval: "Oval", round: "Round", square: "Square", oblong: "Oblong", heart: "Heart", diamond: "Diamond" };
 
     /* ---------- STATE + ELEMENTS ---------- */
 
     const $ = id => document.getElementById(id);
     const video = $("video"), canvas = $("canvas"), ctx = canvas.getContext("2d");
-    const state = { hair: "straight", shape: null, measures: null, scanned: false };
-    let landmarker = null, stream = null;
+    let stream = null;
+    let scanId = 0;   // goes up on every new scan or retake, so an old scan can't redirect
 
     /* ---------- LOAD THE MODEL ---------- */
 
+    // I load the library with import() so the buttons still work if it can't download.
     async function loadModel() {
       try {
-        const vision = await FilesetResolver.forVisionTasks(
-          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
-        );
-        landmarker = await FaceLandmarker.createFromOptions(vision, {
+        const { FaceLandmarker, FilesetResolver } = await import(`${MEDIAPIPE}/vision_bundle.mjs`);
+        const vision = await FilesetResolver.forVisionTasks(`${MEDIAPIPE}/wasm`);
+        const model = await FaceLandmarker.createFromOptions(vision, {
           baseOptions: {
             modelAssetPath:
               "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
@@ -399,14 +291,20 @@
           runningMode: "IMAGE",
           numFaces: 1,
         });
-        setStatus("Scanner ready. Start your camera or upload a photo.");
+        setStatus("Scanner ready. Start your camera or upload a photo.", true);
+        return model;
       } catch (err) {
         console.error(err);
-        setStatus("Couldn't load the face scanner. You can still pick your face shape on the right.");
+        setStatus("Couldn't load the face scanner. You can still pick your face shape below.", true);
+        return null;
       }
     }
 
-    function setStatus(msg) { $("status").textContent = msg; }
+    // "onlyIfIdle" keeps a late loading message from covering camera or scan messages.
+    function setStatus(msg, onlyIfIdle) {
+      if (onlyIfIdle && (stream || !canvas.hidden)) return;
+      $("status").textContent = msg;
+    }
 
     /* ---------- CAMERA ---------- */
 
@@ -427,6 +325,8 @@
     });
 
     function showCamera() {
+      scanId++;
+      $("scan-line").hidden = true;
       video.hidden = false;
       canvas.hidden = true;
       $("guide").hidden = false;
@@ -456,6 +356,8 @@
     });
 
     $("btn-retake").addEventListener("click", () => {
+      scanId++;                        // cancels a scan that's still running
+      $("scan-line").hidden = true;
       $("btn-camera").hidden = false;
       $("btn-retake").hidden = true;
       $("btn-camera").click();
@@ -481,27 +383,37 @@
       e.target.value = "";
     });
 
-    /* ---------- ANALYZE ---------- */
+    /* ---------- SCAN ---------- */
 
-    function analyze() {
+    const wait = ms => new Promise(done => setTimeout(done, ms));
+
+    async function analyze() {
+      const id = ++scanId;
       canvas.hidden = false;
       $("guide").hidden = true;
       $("stage-msg").hidden = true;
+      $("scan-line").hidden = false;
       $("btn-snap").hidden = true;
       $("btn-camera").hidden = true;
       $("btn-retake").hidden = false;
+      setStatus("Scanning…");
+      if (window.innerWidth < 760) $("stage").scrollIntoView({ behavior: "smooth", block: "center" });
 
-      if (!landmarker) {
-        setStatus("Scanner is still loading. Give it a second and try again.");
-        return;
+      const [model] = await Promise.all([modelReady, wait(SCAN_MS)]);
+      if (id !== scanId) return;
+
+      let face = null;
+      try {
+        face = model && model.detect(canvas).faceLandmarks?.[0];
+      } catch (err) {
+        console.error(err);
       }
 
-      setStatus("Scanning…");
-      const result = landmarker.detect(canvas);
-      const face = result.faceLandmarks && result.faceLandmarks[0];
-
       if (!face) {
-        setStatus("No face found. Try facing the camera straight on with better lighting.");
+        $("scan-line").hidden = true;
+        setStatus(model
+          ? "No face found. Try facing the camera straight on with better lighting."
+          : "Couldn't load the face scanner. You can still pick your face shape below.");
         return;
       }
 
@@ -509,24 +421,20 @@
       const pt = i => ({ x: face[i].x * canvas.width, y: face[i].y * canvas.height });
       const dist = (a, b) => Math.hypot(pt(a).x - pt(b).x, pt(a).y - pt(b).y);
 
-      const length   = dist(P.top, P.chin);
-      const cheek    = dist(P.cheekL, P.cheekR);
-      const forehead = dist(P.foreheadL, P.foreheadR);
-      const jaw      = dist(P.jawL, P.jawR);
-
-      state.measures = {
-        lengthRatio: length / cheek,
-        foreheadRatio: forehead / cheek,
-        jawRatio: jaw / cheek,
-      };
-      state.shape = classify(length, cheek, forehead, jaw);
-      state.scanned = true;
-
-      drawOverlay(face, pt);
-      setStatus("Scan complete! Your picks are ready.");
-      render();
-      if (window.innerWidth < 760) $("results").scrollIntoView({ behavior: "smooth", block: "start" });
+      showResult(classify(
+        dist(P.top, P.chin),
+        dist(P.cheekL, P.cheekR),
+        dist(P.foreheadL, P.foreheadR),
+        dist(P.jawL, P.jawR),
+      ), true);
     }
+
+    function showResult(shape, scanned) {
+      location.href = `style-result.html?shape=${shape}${scanned ? "&scanned=1" : ""}`;
+    }
+
+    // Coming back with the browser's Back button: I reset to a fresh scanner.
+    window.addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
 
     function classify(L, C, F, J) {
       const T = THRESHOLDS;
@@ -541,92 +449,18 @@
       return "oval";
     }
 
-    // Draw the mesh dots + measurement lines for the "AI" look
-    function drawOverlay(face, pt) {
-      const s = Math.max(canvas.width, canvas.height) / 900;
+    /* ---------- SKIP THE SCAN ---------- */
 
-      ctx.fillStyle = "rgba(244, 241, 234, 0.55)";
-      for (let i = 0; i < face.length; i += 3) {
-        ctx.beginPath();
-        ctx.arc(face[i].x * canvas.width, face[i].y * canvas.height, 1.2 * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      const line = (a, b, color) => {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 3 * s;
-        ctx.beginPath();
-        ctx.moveTo(pt(a).x, pt(a).y);
-        ctx.lineTo(pt(b).x, pt(b).y);
-        ctx.stroke();
-        for (const p of [pt(a), pt(b)]) {
-          ctx.fillStyle = color;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, 5 * s, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      };
-      line(P.top, P.chin, "#f4f1ea");
-      line(P.foreheadL, P.foreheadR, "#1f4e8c");
-      line(P.cheekL, P.cheekR, "#b3261e");
-      line(P.jawL, P.jawR, "#1f4e8c");
+    for (const [id, label] of Object.entries(SHAPES)) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip";
+      b.textContent = label;
+      b.onclick = () => showResult(id, false);
+      $("shape-chips").appendChild(b);
     }
 
-    /* ---------- RENDER RESULTS ---------- */
-
-    function renderChips() {
-      $("hair-chips").innerHTML = "";
-      for (const [id, label] of Object.entries(HAIR_TYPES)) {
-        const b = document.createElement("button");
-        b.className = "chip" + (state.hair === id ? " selected" : "");
-        b.textContent = label;
-        b.onclick = () => { state.hair = id; render(); };
-        $("hair-chips").appendChild(b);
-      }
-
-      $("shape-chips").innerHTML = "";
-      for (const [id, s] of Object.entries(SHAPES)) {
-        const b = document.createElement("button");
-        b.className = "chip" + (state.shape === id ? " selected" : "");
-        b.textContent = s.name;
-        b.onclick = () => { state.shape = id; state.scanned = false; render(); };
-        $("shape-chips").appendChild(b);
-      }
-    }
-
-    function render() {
-      renderChips();
-      const box = $("results");
-      if (!state.shape) return;
-
-      const s = SHAPES[state.shape];
-      const cuts = s.cuts[state.hair];
-      const m = state.measures;
-
-      box.innerHTML = `
-        <p class="label">${state.scanned ? "Your face shape" : "Showing picks for"}</p>
-        <div class="shape-name">${s.name}</div>
-        <p class="shape-why">${s.why}</p>
-        ${state.scanned && m ? `
-          <div class="measure">
-            <div><b>${m.lengthRatio.toFixed(2)}</b><span>Length ÷ width</span></div>
-            <div><b>${Math.round(m.foreheadRatio * 100)}%</b><span>Forehead</span></div>
-            <div><b>${Math.round(m.jawRatio * 100)}%</b><span>Jaw</span></div>
-          </div>` : ""}
-        <p class="label" style="margin-bottom: 10px;">Anthony's picks for you</p>
-        <div class="services cuts">
-          ${cuts.map((c, i) => `
-            <div class="service ${i === 0 ? "top-pick" : ""}">
-              ${i === 0 ? `<span class="tag">Top pick</span>` : ""}
-              <div class="top"><h3>${c}</h3><span class="price">30 min</span></div>
-              <small>${i === 0 ? "Best match for your face shape" : "Also a great fit"} &middot; Adult Haircut</small>
-              <a class="btn ${i === 0 ? "btn-primary" : "btn-ghost"}" href="${BOOK_URL}">Book this cut</a>
-            </div>`).join("")}
-        </div>`;
-    }
-
-    renderChips();
-    loadModel();
+    const modelReady = loadModel();
   </script>
 
   <script src="app.js"></script>

@@ -2,9 +2,9 @@
    Pages and styles: I try the network first and fall back to my cached copy offline.
    Images: I serve from cache first. API calls (/api/*), PayPal and videos: I never cache them. */
 
-const CACHE = "antz-cuts-v2";
+const CACHE = "antz-cuts-v3";
 const SHELL = [
-  "/", "/index.html", "/about.html", "/contact.html", "/book.html", "/style-finder.html",
+  "/", "/index.html", "/about.html", "/contact.html", "/book.html", "/style-finder.html", "/style-result.html",
   "/styles.css", "/booking.js", "/app.js", "/manifest.webmanifest",
   "/icons/icon-192.png", "/icons/icon-512.png", "/icons/logo.png",
 ];
