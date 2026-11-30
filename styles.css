@@ -1022,3 +1022,12 @@ button.btn-ghost { background: transparent; }  /* <button> defaults to a light b
   margin-left: 12px;
   vertical-align: 0.05em;
 }
+
+/* Photos and videos on the Home page service cards fill the card's width
+   (overrides the width="35%" written on the <video> tags). */
+.service img,
+.service video {
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+}

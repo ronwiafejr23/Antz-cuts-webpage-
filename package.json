@@ -1,7 +1,7 @@
 {
   "name": "antz-cuts",
   "version": "1.1.0",
-  "description": "Antz Cuts barber site with online booking, Square no-show protection and a Style Finder",
+  "description": "Antz Cuts barber site with online booking and Square no-show protection",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
