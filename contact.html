@@ -84,7 +84,7 @@
             </label>
             <label>Message<textarea name="message" required placeholder="Tell me what you're looking for..."></textarea></label>
             <button type="submit" class="btn btn-primary">Send Message</button>
-            <p class="form-note" id="form-note">Thanks! Your message was sent. I'll get back to you soon.</p>
+            <p class="form-note" id="form-note">Your email app is opening with your message to Anthony. Just hit Send there.</p>
           </form>
         </div>
       </div>
@@ -104,12 +104,33 @@
   </footer>
 
   <script>
-    // Demo only: this form doesn't send anywhere yet.
-    // To make it real, connect it to a service like Formspree (set the form's action URL).
+    /* Contact form -> Anthony's email (antscutz@gmail.com).
+       When the customer hits Send Message, I build an email to Anthony from
+       what they typed and open it in their email app, ready to send.
+       (Same idea as the "Send to Anthony" button on the booking page.) */
+    const ANTHONY_EMAIL = "antscutz@gmail.com";
+
     document.getElementById("contact-form").addEventListener("submit", function (e) {
-      e.preventDefault();
-      document.getElementById("form-note").style.display = "block";
-      this.reset();
+      e.preventDefault();                       // stop the browser's normal submit (page reload)
+
+      // Read what the customer typed. I use form.elements because
+      // form.name would give the form's own name, not the Name field.
+      const fields = this.elements;
+      const name = fields["name"].value.trim();
+      const contact = fields["contact"].value.trim();
+      const topic = fields["topic"].value;
+      const message = fields["message"].value.trim();
+
+      // Subject + body of the email Anthony will receive
+      const subject = `${topic} from ${name}`;
+      const body = `Name: ${name}\nReach me at: ${contact}\nTopic: ${topic}\n\n${message}`;
+
+      // mailto: opens the customer's email app. encodeURIComponent makes
+      // spaces, line breaks and symbols safe to put in a link.
+      window.location.href = `mailto:${ANTHONY_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+
+      document.getElementById("form-note").style.display = "block";   // tell them what just happened
+      this.reset();                                                    // clear the form
     });
   </script>
 
