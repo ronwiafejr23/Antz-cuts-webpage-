@@ -1,4 +1,10 @@
 
+/* Anything with the HTML "hidden" attribute stays hidden, even if another
+   rule (like display: grid or display: inline-block) says otherwise.
+   JavaScript shows and hides the booking steps and the admin login/editor
+   by switching "hidden" on and off, so this rule has to win. */
+[hidden] { display: none !important; }
+
 :root {
   /* --- Color palette (dark barbershop theme) --- */
   --color-bg:        #0e0e0f;   /* page background        */
