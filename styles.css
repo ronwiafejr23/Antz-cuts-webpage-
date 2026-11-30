@@ -922,11 +922,6 @@ button.btn-ghost { background: transparent; }  /* <button> defaults to a light b
 
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); border: 0; }
 
-/* Installed app: leave room for the phone's status bar */
-@media (display-mode: standalone) {
-  header { padding-top: env(safe-area-inset-top); }
-}
-
 /* Grid children may shrink below their content width on phones */
 .booking > * { min-width: 0; }
 
