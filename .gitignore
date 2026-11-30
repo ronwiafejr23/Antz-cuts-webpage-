@@ -24,9 +24,7 @@
 # Styles and scripts the pages load
 !styles.css
 !booking.js
-!app.js
 !admin.js
-!sw.js
 !manifest.webmanifest
 
 # Photos and videos used on the pages
