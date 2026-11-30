@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Antz Cuts | Anthony's Schedule</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0e0e0f">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+</head>
+<body>
+
+  <header>
+    <nav class="container nav">
+      <a href="index.html" class="logo">ANTZ<span>_</span>CUTS</a>
+      <ul class="nav-links">
+        <li><a href="index.html">Home</a></li>
+        <li><a href="book.html" class="btn btn-primary">Booking Page</a></li>
+      </ul>
+    </nav>
+    <div class="pole"></div>
+  </header>
+
+  <main>
+    <section class="page-hero">
+      <div class="container">
+        <p class="eyebrow">Barber only</p>
+        <h1>My Schedule</h1>
+      </div>
+    </section>
+
+    <section style="padding-top: 20px;">
+      <div class="container booking admin">
+
+        <!-- PIN lock -->
+        <form class="card" id="login">
+          <h3>Unlock the schedule</h3>
+          <label>PIN<input type="password" id="pin" inputmode="numeric" autocomplete="current-password" required placeholder="Your PIN"></label>
+          <button type="submit" class="btn btn-primary" id="unlock">Unlock</button>
+          <p class="hint" id="login-msg" aria-live="polite"></p>
+        </form>
+
+        <div id="editor" hidden>
+
+          <!-- No-show protection (Square cards on file) -->
+          <div class="card">
+            <h3>No-show protection</h3>
+            <p class="hint first">Customers save a card when they book and pay $0. If someone doesn't show, charge the no-show fee here. Release the card once they've come in.</p>
+            <p class="hint" id="holds-msg" aria-live="polite"></p>
+            <div id="holds-list"></div>
+          </div>
+
+          <!-- Weekly hours -->
+          <div class="card">
+            <h3>Weekly hours</h3>
+            <p class="hint first">Your regular week. Uncheck a day to close it every week.</p>
+            <div class="week" id="week"></div>
+          </div>
+
+          <!-- Days off -->
+          <div class="card">
+            <h3>Days off</h3>
+            <p class="hint first">Closing one specific day (vacation, holiday, sick day). Nobody can book it.</p>
+            <div class="admin-add">
+              <label>Day<input type="date" id="off-date"></label>
+              <button type="button" class="btn btn-ghost" id="off-add">Add day off</button>
+            </div>
+            <p class="hint" id="off-msg" aria-live="polite"></p>
+            <ul class="chips" id="off-list"></ul>
+          </div>
+
+          <!-- Blocked times -->
+          <div class="card">
+            <h3>Block off times</h3>
+            <p class="hint first">Keep part of a day free (lunch, appointment, already booked by text).</p>
+            <div class="admin-add">
+              <label>Day<input type="date" id="block-date"></label>
+              <label>From<select id="block-from" disabled><option>Pick a day</option></select></label>
+              <label>Through<select id="block-to" disabled><option>Pick a day</option></select></label>
+              <button type="button" class="btn btn-ghost" id="block-add" disabled>Block times</button>
+            </div>
+            <p class="hint" id="block-msg" aria-live="polite"></p>
+            <div id="block-list"></div>
+          </div>
+
+          <!-- Save bar -->
+          <div class="save-bar">
+            <p class="hint" id="save-msg" aria-live="polite">No changes yet.</p>
+            <div>
+              <button type="button" class="btn btn-ghost" id="lock">Lock</button>
+              <button type="button" class="btn btn-primary" id="save" disabled>Save changes</button>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container foot">
+      <!-- Puerto Rican flag, drawn in SVG: 5 red/white stripes, a blue triangle and a white star -->
+      <span>&copy; 2026 Antz Cuts &middot; Anthony Williams <svg class="pr-flag" viewBox="0 0 150 100" role="img" aria-label="Puerto Rican flag"><title>Puerto Rican flag</title><rect width="150" height="100" fill="#fff"/><rect width="150" height="20" fill="#ED0000"/><rect y="40" width="150" height="20" fill="#ED0000"/><rect y="80" width="150" height="20" fill="#ED0000"/><polygon points="0,0 86.6,50 0,100" fill="#0050F0"/><polygon points="28.9,37.5 31.8,46.0 40.8,46.1 33.6,51.5 36.2,60.1 28.9,55.0 21.5,60.1 24.1,51.5 17.0,46.1 25.9,46.0" fill="#fff"/></svg></span>
+    </div>
+  </footer>
+
+  <script src="booking.js"></script>
+  <script src="admin.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

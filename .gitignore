@@ -1,5 +1,6 @@
 # I only publish the customer pages (Home, About, Contact, Book Now),
-# the files they need, and the server that runs booking + Square.
+# Anthony's admin page, the files they need, and the server that runs
+# booking + Square.
 # Everything else in my folder stays on my computer.
 
 # 1. Ignore everything...
@@ -17,11 +18,14 @@
 !about.html
 !contact.html
 !book.html
+# Anthony's schedule editor + no-show list (PIN protected)
+!admin.html
 
 # Styles and scripts the pages load
 !styles.css
 !booking.js
 !app.js
+!admin.js
 !sw.js
 !manifest.webmanifest
 
