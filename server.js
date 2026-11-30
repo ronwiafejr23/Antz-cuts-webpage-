@@ -1,18 +1,24 @@
 /* ==========================================================================
-   server.js — Antz Cuts local server + PayPal sandbox deposits
+   server.js — Antz Cuts local server + Square (sandbox) payments
 
-   Why I added a server: PayPal needs a SECRET key to create and capture
-   payments, and a secret can never live in browser code (anyone could read
-   it). So I keep it in .env here and this small Node server talks to PayPal
-   and Gemini for the page.
+   Why I have a server: Square needs a SECRET access token to save cards and
+   take payments, and a secret can never live in browser code (anyone could
+   read it). So I keep it in .env here and this small Node server talks to
+   Square for the page.
+
+   I swapped PayPal deposits for free "no-show protection": the customer
+   saves a card with Square when they book and is charged $0. Anthony only
+   charges a fee (from admin.html) if they don't show up.
 
    Run:   npm start      then open http://localhost:3000
    Needs: Node 18+ (uses the built-in fetch), no npm packages.
    ========================================================================== */
 
+// Node's built-in modules: http = web server, fs = files, path = file paths, crypto = random ids.
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 
 /* ---------- load .env (I wrote a tiny parser so I don't need dotenv) ---------- */
 const envFile = path.join(__dirname, ".env");
@@ -23,248 +29,249 @@ if (fs.existsSync(envFile)) {
   }
 }
 
+// Settings from .env, with defaults.
 const PORT = Number(process.env.PORT) || 3000;
-const CLIENT_ID = process.env.PAYPAL_CLIENT_ID;
-const CLIENT_SECRET = process.env.PAYPAL_CLIENT_SECRET;
-const PAYPAL_API = process.env.PAYPAL_ENV === "live"
-  ? "https://api-m.paypal.com"
-  : "https://api-m.sandbox.paypal.com";
+const SQUARE_ENV = process.env.SQUARE_ENV === "production" ? "production" : "sandbox";
+// The Application ID is public by design (it goes to the browser). My sandbox one is the fallback.
+const SQUARE_APP_ID = process.env.SQUARE_APPLICATION_ID || "sandbox-sq0idb-1uGYUwzOL7hxv-DyjPqexQ";
+const SQUARE_TOKEN = process.env.SQUARE_ACCESS_TOKEN;   // SECRET: only ever lives in .env / Render
+let SQUARE_LOCATION = process.env.SQUARE_LOCATION_ID || "";
+const SQUARE_API = SQUARE_ENV === "production"
+  ? "https://connect.squareup.com"
+  : "https://connect.squareupsandbox.com";
 
-// I set the prices HERE on the server, never in the browser,
-// so nobody can edit the page and pay $0.01 instead.
-const DEPOSIT = "5.00";
-const MEMBERSHIP = "85.00";       // Unlimited Haircuts Membership, one-time 30-day pass
-const MEMBERSHIP_DAYS = 30;
+// I set the amounts HERE on the server, never in the browser,
+// so nobody can edit the page and change what they pay.
+const NO_SHOW_FEE = "5.00";       // only charged if a customer no-shows; $0 at booking
 const CURRENCY = "USD";
+// Square wants money in cents: "5.00" -> 500.
+const cents = v => Math.round(Number(v) * 100);
 
-if (!CLIENT_ID || !CLIENT_SECRET) {
-  console.warn("⚠  PAYPAL_CLIENT_ID / PAYPAL_CLIENT_SECRET missing. Copy .env.example to .env and fill them in.");
+if (!SQUARE_TOKEN) {
+  console.warn("⚠  SQUARE_ACCESS_TOKEN missing. Add your sandbox access token from developer.squareup.com to .env.");
 }
 
-/* ---------- PayPal helpers ---------- */
+/* ---------- Square helpers ---------- */
 
-async function getAccessToken() {
-  const auth = Buffer.from(`${CLIENT_ID}:${CLIENT_SECRET}`).toString("base64");
-  const res = await fetch(`${PAYPAL_API}/v1/oauth2/token`, {
-    method: "POST",
-    headers: { Authorization: `Basic ${auth}`, "Content-Type": "application/x-www-form-urlencoded" },
-    body: "grant_type=client_credentials",
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(`PayPal auth failed: ${data.error_description || res.status}`);
-  return data.access_token;
-}
-
-async function paypal(method, endpoint, body) {
-  const token = await getAccessToken();
-  const res = await fetch(`${PAYPAL_API}${endpoint}`, {
+// One helper for every Square call: adds my secret token, sends JSON,
+// and turns Square's errors into friendly messages.
+async function square(method, endpoint, body) {
+  if (!SQUARE_TOKEN) throw Object.assign(new Error("Square isn't set up yet (SQUARE_ACCESS_TOKEN missing in .env)."), { status: 503 });
+  const res = await fetch(`${SQUARE_API}${endpoint}`, {
     method,
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    headers: {
+      Authorization: `Bearer ${SQUARE_TOKEN}`,
+      "Square-Version": "2024-10-17",
+      "Content-Type": "application/json",
+    },
     body: body ? JSON.stringify(body) : undefined,
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.message || `PayPal error ${res.status}`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const e = data.errors?.[0];
+    console.error("Square error:", res.status, e?.code, e?.detail);
+    // Card problems (declined, bad CVV...) are the customer's to fix, so I pass those through.
+    const cardProblem = e?.category === "PAYMENT_METHOD_ERROR";
+    throw Object.assign(new Error(cardProblem ? `Card problem: ${e.detail || e.code}` : "Square had a problem. Please try again."),
+                        { status: cardProblem ? 402 : 502 });
+  }
   return data;
 }
 
-function createDepositOrder(booking) {
-  const summary = `${booking.service || "Haircut"} - ${booking.date || ""} ${booking.time || ""}`.slice(0, 120);
-  return paypal("POST", "/v2/checkout/orders", {
-    intent: "CAPTURE",
-    purchase_units: [{
-      description: `Antz Cuts deposit: ${summary}`.slice(0, 127),
-      amount: { currency_code: CURRENCY, value: DEPOSIT },
-    }],
-  });
+// If I didn't put SQUARE_LOCATION_ID in .env, I use the account's first active location.
+async function locationId() {
+  if (SQUARE_LOCATION) return SQUARE_LOCATION;
+  const { locations = [] } = await square("GET", "/v2/locations");
+  const loc = locations.find(l => l.status === "ACTIVE") || locations[0];
+  if (!loc) throw Object.assign(new Error("No Square location found on this account."), { status: 503 });
+  SQUARE_LOCATION = loc.id;
+  return SQUARE_LOCATION;
 }
 
+const key = () => crypto.randomUUID();          // idempotency key: Square ignores accidental double-sends
+// "(717) 555-0123" -> "+17175550123", the phone format Square wants.
+const e164 = phone => {
+  const d = String(phone || "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+  return d.length === 10 ? `+1${d}` : undefined;
+};
+// Cuts text to a max length so nobody can send huge values.
+const clip = (s, n) => String(s || "").slice(0, n);
+
+// Small helpers to read, write and add to my JSON files (holds.json).
+function readLog(file) {
+  try { return JSON.parse(fs.readFileSync(path.join(__dirname, file), "utf8")); } catch { return []; }
+}
+function writeLog(file, list) {
+  fs.writeFileSync(path.join(__dirname, file), JSON.stringify(list, null, 2));
+}
 function appendLog(file, entry) {
-  const logFile = path.join(__dirname, file);
-  let log = [];
-  try { log = JSON.parse(fs.readFileSync(logFile, "utf8")); } catch { }
+  const log = readLog(file);
   log.push(entry);
-  fs.writeFileSync(logFile, JSON.stringify(log, null, 2));
+  writeLog(file, log);
 }
 
-// I capture the approved order and check PayPal took exactly the amount I expect.
-async function capture(orderId, expected) {
-  const data = await paypal("POST", `/v2/checkout/orders/${encodeURIComponent(orderId)}/capture`);
-  const cap = data.purchase_units?.[0]?.payments?.captures?.[0];
-  const paid = data.status === "COMPLETED" && cap?.amount?.value === expected;
-  return { data, cap, paid };
-}
+/* ---------- No-show protection (free replacement for the PayPal deposit) ----------
+   The customer saves a card when they book and is charged $0. The card is
+   stored by Square (I only keep Square's card ID, never the card number).
+   If they no-show, Anthony taps "Charge no-show fee" on admin.html.
+   Nobody pays anything, and Anthony pays no fees, unless someone no-shows. */
 
-async function captureOrder(orderId, booking) {
-  const { data, cap, paid } = await capture(orderId, DEPOSIT);
-  if (paid) {
-    // I keep a record of paid deposits so Anthony has a list on the server.
-    appendLog("deposits.json", { orderId, captureId: cap.id, amount: DEPOSIT, payer: data.payer?.email_address, booking, paidAt: new Date().toISOString() });
-  }
-  return { paid, status: data.status, orderId, captureId: cap?.id, amount: cap?.amount?.value };
-}
-
-/* ---------- Unlimited Haircuts Membership ($85 / 30 days) ---------- */
-
-function createMembershipOrder(member) {
-  return paypal("POST", "/v2/checkout/orders", {
-    intent: "CAPTURE",
-    purchase_units: [{
-      description: `Antz Cuts Unlimited Haircuts Membership (${MEMBERSHIP_DAYS} days) - ${member.name || ""}`.slice(0, 127),
-      amount: { currency_code: CURRENCY, value: MEMBERSHIP },
-    }],
+async function holdSpot(token, booking) {
+  if (!token) throw Object.assign(new Error("Missing card token."), { status: 400 });
+  const name = clip(booking.name, 60).trim();
+  const [given, ...rest] = name.split(/\s+/);
+  // 1. Create a Square customer for this person.
+  const { customer } = await square("POST", "/v2/customers", {
+    idempotency_key: key(),
+    given_name: given || "Customer",
+    family_name: rest.join(" ") || undefined,
+    phone_number: e164(booking.phone),
+    note: "Antz Cuts online booking",
   });
-}
-
-async function captureMembership(orderId, member) {
-  const { data, cap, paid } = await capture(orderId, MEMBERSHIP);
-  let start, expires;
-  if (paid) {
-    start = new Date();
-    expires = new Date(start.getTime() + MEMBERSHIP_DAYS * 24 * 60 * 60 * 1000);
-    appendLog("memberships.json", {
-      orderId, captureId: cap.id, amount: MEMBERSHIP, payer: data.payer?.email_address,
-      name: member.name, phone: member.phone, start: start.toISOString(), expires: expires.toISOString(),
-    });
-  }
-  return { paid, status: data.status, orderId, captureId: cap?.id, amount: cap?.amount?.value,
-           start: start?.toISOString(), expires: expires?.toISOString() };
-}
-
-/* ---------- AI booking assistant (Google Gemini) ----------
-   The customer types something like "fade for my son friday after 5".
-   I have Gemini turn it into structured booking intent (service, day, time
-   rule, name, phone) plus a short friendly reply. Then my browser code
-   matches that intent against REAL open slots, so the AI can never
-   double-book a chair. I always finish with a PayPal payment (deposit or
-   membership). */
-
-const GEMINI_KEY = process.env.GEMINI_API_KEY;
-// I use the fast Flash-Lite model first and fall back to Flash if it's overloaded.
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-const GEMINI_FALLBACK = process.env.GEMINI_FALLBACK || "gemini-3.6-flash";
-
-// Gemini rejects empty enum values, so I use "none" for "not given".
-function assistantSchema(serviceIds) {
-  return {
-  type: "OBJECT",
-  properties: {
-    reply:     { type: "STRING", description: "1-3 short, friendly sentences to show the customer." },
-    action:    { type: "STRING", enum: ["none", "book", "join_membership"] },
-    serviceId: { type: "STRING", enum: ["none", ...serviceIds] },
-    date:      { type: "STRING", description: "YYYY-MM-DD, or empty if the customer didn't say a day." },
-    time:      { type: "STRING", description: "HH:MM 24-hour, or empty." },
-    timeRule:  { type: "STRING", enum: ["none", "exact", "after", "before", "earliest", "latest"] },
-    name:      { type: "STRING", description: "Customer's name if they gave it, else empty." },
-    phone:     { type: "STRING", description: "Customer's phone if they gave it, else empty." },
-  },
-  required: ["reply", "action", "serviceId", "date", "time", "timeRule", "name", "phone"],
+  // 2. Save the card (from the one-time token) on that customer. Nothing is charged.
+  const { card } = await square("POST", "/v2/cards", {
+    idempotency_key: key(),
+    source_id: token,
+    card: { customer_id: customer.id, cardholder_name: name || undefined },
+  });
+  // 3. Remember the hold in holds.json so Anthony can charge or release it later.
+  const hold = {
+    id: key(),
+    status: "held",
+    customerId: customer.id,
+    cardId: card.id,
+    brand: card.card_brand,
+    last4: card.last_4,
+    booking: {
+      service: clip(booking.service, 60), date: clip(booking.date, 10), time: clip(booking.time, 5),
+      name, phone: clip(booking.phone, 20),
+    },
+    heldAt: new Date().toISOString(),
   };
+  appendLog("holds.json", hold);
+  return { held: true, holdId: hold.id, brand: hold.brand, last4: hold.last4, fee: NO_SHOW_FEE };
 }
 
-function assistantPrompt(ctx) {
-  const services = (ctx.services || []).slice(0, 20)
-    .map(s => `- ${s.id}: ${s.name}, ${s.price}, ${s.minutes} min${s.covered ? " (covered by membership)" : ""}`).join("\n");
-  const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-  const hours = days.map((d, i) => {
-    const h = ctx.hours && ctx.hours[i];
-    return `- ${d}: ${h ? `${h.open}-${h.close}` : "closed"}`;
-  }).join("\n");
-  return `You are the booking assistant for Antz Cuts, Anthony Williams' barbershop.
-Today is ${String(ctx.today || "").slice(0, 40)} (customer's local time ${String(ctx.now || "").slice(0, 10)}).
-
-Services (id: name, price, length):
-${services}
-
-Weekly hours:
-${hours}
-
-Payments (PayPal):
-- Every booking is held with a $${DEPOSIT} PayPal deposit that comes off the cut. It protects against no-shows.
-- Unlimited Haircuts Membership: $${Number(MEMBERSHIP)} paid once through PayPal for ${MEMBERSHIP_DAYS} days of unlimited haircuts.
-  Members' haircuts skip the deposit. On the 5th cut it's still free when they bring someone with them to the appointment.
-
-Rules:
-- If the customer wants an appointment, set action "book". Pick the closest serviceId (kids = 11 and under, adult = 12+,
-  "fade", "lineup", "trim" or a plain "haircut" = adult unless it's for a child; "first time" = first).
-- Resolve relative days ("tomorrow", "friday", "next week") to a YYYY-MM-DD date on or after today.
-  "this weekend" = the next open weekend day.
-- Times: "after 5" -> time 17:00, timeRule "after". "at 6:30" -> 18:30 "exact". "morning" -> 12:00 "before".
-  "evening" -> 17:00 "after". "asap"/"soonest"/no time -> timeRule "earliest". Leave time empty when not given.
-- If they ask about joining, unlimited cuts or a membership, set action "join_membership" and briefly explain it.
-- For questions (prices, hours, policy), answer with action "none". Never invent services, prices or hours.
-- Never say it's booked or confirmed. Say you're checking or pulling up times; the website finds the real
-  open slot and the customer confirms it with PayPal.
-- Use serviceId "none" and timeRule "none" when they don't apply.
-- If they ask for a day the shop is closed or a time outside hours, still set action "book" with what they asked;
-  the website offers the closest real opening. Mention it's closed then in your reply.
-- In your reply text, write times like "2:35 PM", never "14:35". The "time" field itself stays HH:MM 24-hour.
-- Keep replies short, warm and casual. No markdown.`;
-}
-
-// I added a small in-memory rate limit so a public demo can't burn my API key.
-const hits = new Map();
-function rateLimited(ip) {
-  const now = Date.now(), windowMs = 10 * 60 * 1000, max = 40;
-  const list = (hits.get(ip) || []).filter(t => now - t < windowMs);
-  list.push(now);
-  hits.set(ip, list);
-  return list.length > max;
-}
-
-async function askAssistant({ message, history = [], context = {} }) {
-  if (!GEMINI_KEY) throw Object.assign(new Error("The AI assistant isn't set up yet (GEMINI_API_KEY missing)."), { status: 503 });
-  const text = String(message || "").trim().slice(0, 500);
-  if (!text) throw Object.assign(new Error("Empty message"), { status: 400 });
-
-  const contents = history.slice(-8)
-    .filter(h => h && (h.role === "user" || h.role === "model") && h.text)
-    .map(h => ({ role: h.role, parts: [{ text: String(h.text).slice(0, 600) }] }));
-  contents.push({ role: "user", parts: [{ text }] });
-
-  const serviceIds = (context.services || []).map(x => String(x.id)).filter(id => /^[a-z0-9_-]{1,20}$/.test(id)).slice(0, 20);
-  const body = JSON.stringify({
-    systemInstruction: { parts: [{ text: assistantPrompt(context) }] },
-    contents,
-    generationConfig: { temperature: 0.2, responseMimeType: "application/json", responseSchema: assistantSchema(serviceIds) },
+// Anthony only: charge the no-show fee to the card on file, or release the card.
+async function chargeNoShow(holdId) {
+  const holds = readLog("holds.json");
+  const hold = holds.find(h => h.id === holdId);
+  if (!hold) throw Object.assign(new Error("Hold not found."), { status: 404 });
+  if (hold.status !== "held") throw Object.assign(new Error(`This hold is already ${hold.status}.`), { status: 409 });
+  const { payment } = await square("POST", "/v2/payments", {
+    idempotency_key: `noshow-${hold.id}`,   // fixed key so a double-click can never charge twice
+    source_id: hold.cardId,
+    customer_id: hold.customerId,
+    location_id: await locationId(),
+    amount_money: { amount: cents(NO_SHOW_FEE), currency: CURRENCY },
+    note: clip(`Antz Cuts no-show fee: ${hold.booking.service} ${hold.booking.date} ${hold.booking.time}`, 500),
   });
-
-  let data = {};
-  for (const model of [GEMINI_MODEL, GEMINI_FALLBACK]) {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY },
-      body,
-    });
-    data = await res.json().catch(() => ({}));
-    if (res.ok) break;
-    console.error(`Gemini ${model} error:`, data.error?.status || res.status, data.error?.message || "");
-    // Only a busy/overloaded model is worth retrying on the other model.
-    if (![429, 500, 503].includes(res.status) || model === GEMINI_FALLBACK) {
-      throw Object.assign(new Error("The AI assistant is busy right now. Try again in a moment."), { status: 502 });
-    }
-  }
-  const raw = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "{}";
-  let out;
-  try { out = JSON.parse(raw); } catch { out = { reply: raw, action: "none" }; }
-  // I turn "none" back into empty values for the browser.
-  for (const k of ["serviceId", "timeRule", "date", "time", "name", "phone"]) if (out[k] === "none") out[k] = "";
-  out.time = toHHMM24(out.time);
-  return out;
+  hold.status = "charged";
+  hold.paymentId = payment.id;
+  hold.chargedAt = new Date().toISOString();
+  await square("POST", `/v2/cards/${encodeURIComponent(hold.cardId)}/disable`).catch(() => {});
+  writeLog("holds.json", holds);
+  return hold;
 }
 
-// In case Gemini answers "5 PM" or "12:00 PM" in the time field, I convert it to "17:00" / "12:00".
-function toHHMM24(t) {
-  const m = String(t || "").trim().match(/^(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m?\.?$|^(\d{1,2}):(\d{2})$/i);
-  if (!m) return "";
-  let h, min;
-  if (m[4] !== undefined) { h = +m[4]; min = +m[5]; }
-  else { h = +m[1] % 12 + (m[3].toLowerCase() === "p" ? 12 : 0); min = +(m[2] || 0); }
-  if (h > 23 || min > 59) return "";
-  return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
+// Anthony only: the customer showed up, so I let go of their card.
+async function releaseHold(holdId) {
+  const holds = readLog("holds.json");
+  const hold = holds.find(h => h.id === holdId);
+  if (!hold) throw Object.assign(new Error("Hold not found."), { status: 404 });
+  if (hold.status !== "held") throw Object.assign(new Error(`This hold is already ${hold.status}.`), { status: 409 });
+  // I disable the saved card so it can't be charged later.
+  await square("POST", `/v2/cards/${encodeURIComponent(hold.cardId)}/disable`).catch(() => {});
+  hold.status = "released";
+  hold.releasedAt = new Date().toISOString();
+  writeLog("holds.json", holds);
+  return hold;
+}
+
+/* ---------- Anthony's schedule (admin.html) ----------
+   Anthony changes his weekly hours, days off and blocked times on
+   admin.html. I save them in schedule.json on the server so every
+   customer's booking page sees the same schedule,
+   not just one browser. Saving needs ADMIN_PIN from .env. */
+
+const SCHEDULE_FILE = path.join(__dirname, "schedule.json");
+const ADMIN_PIN = String(process.env.ADMIN_PIN || "");
+
+// The hours the shop starts with before Anthony ever saves (0 = Sunday ... 6 = Saturday).
+const DEFAULT_SCHEDULE = {
+  weeklyHours: {
+    0: { open: "08:30", close: "21:30" },
+    1: { open: "08:35", close: "21:30" },
+    2: { open: "16:35", close: "21:30" },
+    3: { open: "14:35", close: "17:00" },
+    4: { open: "16:35", close: "21:30" },
+    5: { open: "14:35", close: "17:00" },
+    6: null,
+  },
+  daysOff: [],
+  blocked: [],
+};
+
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const YMD = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+
+// I never trust what the browser sends: I rebuild the schedule from only the parts I expect.
+function cleanSchedule(s) {
+  if (!s || typeof s !== "object" || !s.weeklyHours || typeof s.weeklyHours !== "object") return null;
+  const weeklyHours = {};
+  for (let d = 0; d < 7; d++) {
+    const h = s.weeklyHours[d];
+    if (!h) { weeklyHours[d] = null; continue; }
+    if (!HHMM.test(h.open) || !HHMM.test(h.close) || h.close <= h.open) return null;
+    weeklyHours[d] = { open: h.open, close: h.close };
+  }
+  const list = (arr, ok, max) => [...new Set((Array.isArray(arr) ? arr : []).filter(x => typeof x === "string" && ok(x)))].sort().slice(0, max);
+  const daysOff = list(s.daysOff, x => YMD.test(x), 400);
+  const blocked = list(s.blocked, x => { const [d, t] = x.split(" "); return YMD.test(d) && HHMM.test(t) && x === `${d} ${t}`; }, 3000);
+  return { weeklyHours, daysOff, blocked };
+}
+
+// Reads schedule.json, or uses the default hours if it doesn't exist yet.
+function readSchedule() {
+  try { return cleanSchedule(JSON.parse(fs.readFileSync(SCHEDULE_FILE, "utf8"))) || DEFAULT_SCHEDULE; }
+  catch { return DEFAULT_SCHEDULE; }
+}
+
+function saveSchedule(s) {
+  // I drop days off and blocked times from before yesterday so the file doesn't grow forever.
+  const cutoff = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  s.daysOff = s.daysOff.filter(d => d >= cutoff);
+  s.blocked = s.blocked.filter(b => b.slice(0, 10) >= cutoff);
+  s.updatedAt = new Date().toISOString();
+  fs.writeFileSync(SCHEDULE_FILE, JSON.stringify(s, null, 2));
+  return s;
+}
+
+// The visitor's IP address (used to count wrong PIN tries).
+function clientIp(req) {
+  return req.headers["x-forwarded-for"]?.split(",")[0].trim() || req.socket.remoteAddress;
+}
+
+// I lock out an address for 15 minutes after 8 wrong PINs so nobody can guess it.
+const pinFails = new Map();
+function checkPin(req) {
+  if (!ADMIN_PIN) throw Object.assign(new Error("The schedule editor is off. Add ADMIN_PIN to .env and restart the server."), { status: 503 });
+  const ip = clientIp(req), now = Date.now();
+  const fails = (pinFails.get(ip) || []).filter(t => now - t < 15 * 60 * 1000);
+  if (fails.length >= 8) throw Object.assign(new Error("Too many wrong PINs. Try again in 15 minutes."), { status: 429 });
+  const given = Buffer.from(String(req.headers["x-admin-pin"] || ""));
+  const real = Buffer.from(ADMIN_PIN);
+  if (given.length !== real.length || !crypto.timingSafeEqual(given, real)) {
+    fails.push(now);
+    pinFails.set(ip, fails);
+    throw Object.assign(new Error("Wrong PIN."), { status: 401 });
+  }
+  pinFails.delete(ip);
 }
 
 /* ---------- tiny static file server ---------- */
 
+// File extension -> content type, so the browser knows what kind of file it's getting.
 const TYPES = {
   ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript",
   ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
@@ -272,8 +279,10 @@ const TYPES = {
   ".webmanifest": "application/manifest+json",
 };
 // I never serve these over the web.
-const PRIVATE = new Set([".env", ".env.example", "server.js", "package.json", "deposits.json", "memberships.json", "start-server.bat", "render.yaml"]);
+const PRIVATE = new Set([".env", ".env.example", "server.js", "package.json", "deposits.json", "memberships.json", "holds.json", "start-server.bat", "render.yaml", "schedule.json"]);
 
+// Sends a file from this folder ("/" means index.html).
+// Refuses private files and any path outside the folder.
 function serveStatic(req, res) {
   const urlPath = decodeURIComponent(new URL(req.url, "http://x").pathname);
   const file = path.normalize(path.join(__dirname, urlPath === "/" ? "index.html" : urlPath));
@@ -288,6 +297,7 @@ function serveStatic(req, res) {
   });
 }
 
+// Collects the request body and parses it as JSON (max about 100 KB).
 function readJson(req) {
   return new Promise(resolve => {
     let body = "";
@@ -296,6 +306,7 @@ function readJson(req) {
   });
 }
 
+// Sends a JSON answer with a status code (200 = OK, 400s = bad request, 500s = server problem).
 function sendJson(res, status, data) {
   res.writeHead(status, { "Content-Type": "application/json" });
   res.end(JSON.stringify(data));
@@ -303,43 +314,59 @@ function sendJson(res, status, data) {
 
 /* ---------- routes ---------- */
 
+// Every request lands here. I check the method + URL and run the matching route.
 http.createServer(async (req, res) => {
   try {
+    // Public Square IDs + the no-show fee, for booking.js.
     if (req.method === "GET" && req.url === "/api/config") {
-      // The client ID is public by design; I never let the secret leave this file.
-      return sendJson(res, 200, { clientId: CLIENT_ID || null, deposit: DEPOSIT, membership: MEMBERSHIP, membershipDays: MEMBERSHIP_DAYS, currency: CURRENCY, assistant: Boolean(GEMINI_KEY) });
+      // The application ID and location ID are public by design; the access token never leaves this file.
+      let loc = null;
+      try { loc = SQUARE_TOKEN ? await locationId() : null; } catch { }
+      return sendJson(res, 200, { squareAppId: SQUARE_APP_ID, squareLocationId: loc, squareEnv: SQUARE_ENV,
+        noShowFee: NO_SHOW_FEE, currency: CURRENCY });
     }
-    if (req.method === "POST" && req.url === "/api/orders") {
-      const { booking = {} } = await readJson(req);
-      const order = await createDepositOrder(booking);
-      return sendJson(res, 200, { id: order.id });
+    // Anyone can read the schedule (the booking page needs it); only Anthony's PIN can change it.
+    if (req.method === "GET" && req.url.split("?")[0] === "/api/schedule") {
+      return sendJson(res, 200, readSchedule());
     }
-    const cap = req.url.match(/^\/api\/orders\/([A-Za-z0-9-]+)\/capture$/);
-    if (req.method === "POST" && cap) {
-      const { booking = {} } = await readJson(req);
-      return sendJson(res, 200, await captureOrder(cap[1], booking));
+    // Admin: check the PIN.
+    if (req.method === "POST" && req.url === "/api/admin/login") {
+      checkPin(req);
+      return sendJson(res, 200, { ok: true });
     }
-    if (req.method === "POST" && req.url === "/api/membership/orders") {
-      const { member = {} } = await readJson(req);
-      const order = await createMembershipOrder(member);
-      return sendJson(res, 200, { id: order.id });
+    // Admin: save new hours, days off and blocked times.
+    if (req.method === "POST" && req.url === "/api/admin/schedule") {
+      checkPin(req);
+      const clean = cleanSchedule(await readJson(req));
+      if (!clean) return sendJson(res, 400, { error: "Check the hours: every open day needs a closing time after its opening time." });
+      return sendJson(res, 200, saveSchedule(clean));
     }
-    const mem = req.url.match(/^\/api\/membership\/orders\/([A-Za-z0-9-]+)\/capture$/);
-    if (req.method === "POST" && mem) {
-      const { member = {} } = await readJson(req);
-      return sendJson(res, 200, await captureMembership(mem[1], member));
+    // Booking page: save the customer's card for no-show protection.
+    if (req.method === "POST" && req.url === "/api/hold") {
+      const { token, booking = {} } = await readJson(req);
+      return sendJson(res, 200, await holdSpot(token, booking));
     }
-    if (req.method === "POST" && req.url === "/api/assistant") {
-      const ip = req.headers["x-forwarded-for"]?.split(",")[0].trim() || req.socket.remoteAddress;
-      if (rateLimited(ip)) return sendJson(res, 429, { error: "Too many messages. Take a breather and try again in a few minutes." });
-      return sendJson(res, 200, await askAssistant(await readJson(req)));
+    // Anthony's no-show list on admin.html (PIN only).
+    if (req.method === "GET" && req.url === "/api/admin/holds") {
+      checkPin(req);
+      return sendJson(res, 200, readLog("holds.json").map(({ customerId, cardId, ...h }) => h).reverse().slice(0, 200));
     }
+    // Admin: charge or release one hold, e.g. /api/admin/holds/abc123/charge.
+    const hold = req.url.match(/^\/api\/admin\/holds\/([A-Za-z0-9-]+)\/(charge|release)$/);
+    if (req.method === "POST" && hold) {
+      checkPin(req);
+      const h = hold[2] === "charge" ? await chargeNoShow(hold[1]) : await releaseHold(hold[1]);
+      const { customerId, cardId, ...safe } = h;
+      return sendJson(res, 200, safe);
+    }
+    // Anything else is a normal page, image or video.
     if (req.method === "GET") return serveStatic(req, res);
     sendJson(res, 404, { error: "Not found" });
   } catch (err) {
-    console.error(err);
+    if (!err.status || err.status >= 500) console.error(err);   // I skip logging normal stuff like a wrong PIN
     sendJson(res, err.status || 500, { error: err.message });
   }
+// Start the server on the port (3000 unless .env says otherwise).
 }).listen(PORT, () => {
-  console.log(`Antz Cuts running at http://localhost:${PORT}  (PayPal ${PAYPAL_API.includes("sandbox") ? "SANDBOX" : "LIVE"}, AI ${GEMINI_KEY ? GEMINI_MODEL : "off - add GEMINI_API_KEY to .env"})`);
+  console.log(`Antz Cuts running at http://localhost:${PORT}  (Square ${SQUARE_ENV.toUpperCase()}${SQUARE_TOKEN ? "" : " - add SQUARE_ACCESS_TOKEN to .env"}, schedule editor ${ADMIN_PIN ? "on at /admin.html" : "off - add ADMIN_PIN to .env"})`);
 });

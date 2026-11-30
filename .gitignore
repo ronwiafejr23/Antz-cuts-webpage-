@@ -1,9 +1,46 @@
-# secrets: never commit
+# I only publish the customer pages (Home, About, Contact, Book Now),
+# the files they need, and the server that runs booking + Square.
+# Everything else in my folder stays on my computer.
+
+# 1. Ignore everything...
+*
+!*/
+
+# 2. ...except these:
+!.gitignore
+!.env.example
+!package.json
+!server.js
+
+# Pages
+!index.html
+!about.html
+!contact.html
+!book.html
+
+# Styles and scripts the pages load
+!styles.css
+!booking.js
+!app.js
+!sw.js
+!manifest.webmanifest
+
+# Photos and videos used on the pages
+!IMG_3100.jpeg
+!IMG_3111.jpeg
+!IMG_3112.jpeg
+!IMG_5258.png
+!beard.mp4
+!me.mp4
+!shave.mp4
+
+# Icons (browser tab + home screen)
+!icons/apple-touch-icon.png
+!icons/favicon-32.png
+!icons/icon-192.png
+!icons/icon-512.png
+!icons/icon-maskable-512.png
+!icons/logo.png
+
+# Secrets never go up, even by accident
 .env
-
-# payment records my server.js writes
-deposits.json
-memberships.json
-
-node_modules/
-.DS_Store

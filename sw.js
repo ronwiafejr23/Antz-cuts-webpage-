@@ -1,10 +1,10 @@
-/* sw.js — I use this to make Antz Cuts installable and quick to open.
+/* sw.js — I use this to make Antz Cuts quick to open and usable offline.
    Pages and styles: I try the network first and fall back to my cached copy offline.
-   Images: I serve from cache first. API calls (/api/*), PayPal and videos: I never cache them. */
+   Images: I serve from cache first. API calls (/api/*), Square and videos: I never cache them. */
 
-const CACHE = "antz-cuts-v2";
+const CACHE = "antz-cuts-v7";
 const SHELL = [
-  "/", "/index.html", "/about.html", "/contact.html", "/book.html", "/style-finder.html",
+  "/", "/index.html", "/about.html", "/contact.html", "/book.html",
   "/styles.css", "/booking.js", "/app.js", "/manifest.webmanifest",
   "/icons/icon-192.png", "/icons/icon-512.png", "/icons/logo.png",
 ];
@@ -24,7 +24,7 @@ self.addEventListener("activate", event => {
 self.addEventListener("fetch", event => {
   const req = event.request;
   const url = new URL(req.url);
-  if (req.method !== "GET" || url.origin !== location.origin) return;   // I send PayPal etc. straight to the network
+  if (req.method !== "GET" || url.origin !== location.origin) return;   // I send Square etc. straight to the network
   if (url.pathname.startsWith("/api/") || url.pathname.endsWith(".mp4")) return;
 
   if (/\.(png|jpe?g|svg|webp)$/i.test(url.pathname)) {

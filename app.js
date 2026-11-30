@@ -1,7 +1,6 @@
-/* app.js — I load this on every page. I register the service worker so Antz
-   Cuts can be installed like an app, and I show an "Install app" button in
-   the nav when the browser allows it (Chrome / Edge / Android). On iPhone,
-   customers use Share > Add to Home Screen. */
+/* app.js — I load this on every page. I register the service worker so pages
+   and styles open fast and still work offline, and I fill in the home page
+   hours from Anthony's schedule. */
 
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
   window.addEventListener("load", () => {
@@ -9,31 +8,20 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") {
   });
 }
 
-let installPrompt = null;
-
-window.addEventListener("beforeinstallprompt", event => {
-  event.preventDefault();
-  installPrompt = event;
-  const links = document.querySelector(".nav-links");
-  if (!links || document.getElementById("install-app")) return;
-  const li = document.createElement("li");
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.id = "install-app";
-  btn.className = "install-btn";
-  btn.textContent = "Install app";
-  btn.addEventListener("click", async () => {
-    if (!installPrompt) return;
-    installPrompt.prompt();
-    await installPrompt.userChoice;
-    installPrompt = null;
-    li.remove();
-  });
-  li.appendChild(btn);
-  links.appendChild(li);
-});
-
-window.addEventListener("appinstalled", () => {
-  const btn = document.getElementById("install-app");
-  if (btn) btn.parentElement.remove();
-});
+/* Home page hours: I replace the hours written in index.html with the ones
+   Anthony saved on admin.html, so the two never disagree. */
+const hoursList = document.getElementById("hours-list");
+if (hoursList && location.protocol !== "file:") {
+  fetch("/api/schedule", { cache: "no-store" })
+    .then(r => (r.ok ? r.json() : null))
+    .then(s => {
+      if (!s || !s.weeklyHours) return;
+      const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+      const fmt = t => { let [h, m] = t.split(":").map(Number); const ap = h >= 12 ? "PM" : "AM"; return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${ap}`; };
+      hoursList.innerHTML = days.map((d, i) => {
+        const h = s.weeklyHours[i];
+        return `<li><span>${d}</span>${h ? `<span>${fmt(h.open)} – ${fmt(h.close)}</span>` : '<span class="closed">Closed</span>'}</li>`;
+      }).join("");
+    })
+    .catch(() => { /* no server (Live Server): I keep the hours written in the page */ });
+}

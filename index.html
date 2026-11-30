@@ -23,7 +23,6 @@
       <ul class="nav-links">
         <li><a href="index.html" class="active">Home</a></li>
         <li><a href="about.html">About</a></li>
-        <li><a href="style-finder.html">Style Finder</a></li>
         <li><a href="contact.html">Contact</a></li>
         <li><a href="book.html" class="btn btn-primary">Book Now</a></li>
       </ul>
@@ -64,23 +63,16 @@
             <div class="top"><h3>Kids Haircut (11 &amp; under)</h3><span class="price">$15</span></div>
             <small>25 min</small>
             <a href="book.html?service=kids" class="book-link">Book this &rarr;</a>
-            <img id="photo" src="IMG_3111.jpeg" alt="My photo" width="300">
-
-<script>
-  setTimeout(function () {
-    document.getElementById("photo").src = "IMG_3112.jpeg";
-  }, 3000);
-</script>
-
-<script>
-  const photos = ["IMG_3111.jpeg", "IMG_3112.jpeg"];
-  let i = 0;
-
-  setInterval(function () {
-    i = (i + 1) % photos.length;
-    document.getElementById("photo").src = photos[i];
-  }, 3000);
-</script>
+            <img id="photo" src="IMG_3111.jpeg" alt="Kids haircut example" width="300">
+            <script>
+              /* I swap between two kids-cut photos every 3 seconds. */
+              const photos = ["IMG_3111.jpeg", "IMG_3112.jpeg"];
+              let i = 0;
+              setInterval(function () {
+                i = (i + 1) % photos.length;   // % wraps back to 0 after the last photo
+                document.getElementById("photo").src = photos[i];
+              }, 3000);
+            </script>
 
           </div>
           <div class="service">
@@ -133,7 +125,7 @@
           <p>Open six days a week, with early mornings on Sunday and Monday and evening slots most weeknights. Book online to lock in your time.</p>
           <a href="book.html" class="btn btn-primary">Check Availability</a>
         </div>
-        <ul class="hours">
+        <ul class="hours" id="hours-list">
           <li><span>Sunday</span><span>8:30 AM – 9:30 PM</span></li>
           <li><span>Monday</span><span>8:35 AM – 9:30 PM</span></li>
           <li><span>Tuesday</span><span>4:35 PM – 9:30 PM</span></li>
@@ -157,7 +149,8 @@
 
   <footer>
     <div class="container foot">
-      <span>&copy; 2026 Antz Cuts &middot; Anthony Williams</span>
+      <!-- Puerto Rican flag, drawn in SVG: 5 red/white stripes, a blue triangle and a white star -->
+      <span>&copy; 2026 Antz Cuts &middot; Anthony Williams <svg class="pr-flag" viewBox="0 0 150 100" role="img" aria-label="Puerto Rican flag"><title>Puerto Rican flag</title><rect width="150" height="100" fill="#fff"/><rect width="150" height="20" fill="#ED0000"/><rect y="40" width="150" height="20" fill="#ED0000"/><rect y="80" width="150" height="20" fill="#ED0000"/><polygon points="0,0 86.6,50 0,100" fill="#0050F0"/><polygon points="28.9,37.5 31.8,46.0 40.8,46.1 33.6,51.5 36.2,60.1 28.9,55.0 21.5,60.1 24.1,51.5 17.0,46.1 25.9,46.0" fill="#fff"/></svg></span>
       <div class="socials">
         <a href="https://www.instagram.com/antz_cuts" target="_blank">Instagram</a>
         <a href="https://www.tiktok.com/@antzcuts" target="_blank">TikTok</a>

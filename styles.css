@@ -6,7 +6,7 @@
   --color-border:    #2a2a2f;   /* dividers and outlines  */
   --color-text:      #f4f1ea;   /* main text (warm white) */
   --color-muted:     #a3a09a;   /* secondary text         */
-  --color-accent:    #f7f0e4;   /* brand gold: prices, buttons, highlights */
+  --color-accent:    #f7f0e4;   /* brand accent (warm off-white): prices, buttons, highlights */
   --color-accent-hover: #f90000;
   --color-red:       #f90000;   /* barber-pole red, "Closed" label */
   --color-blue:      #1f4e8c;   /* barber-pole blue       */
@@ -114,6 +114,7 @@ header {
   border-bottom: 1px solid var(--color-border);
 }
 
+/* Flexbox: logo on the left, links on the right, centered vertically. */
 .nav {
   display: flex;
   align-items: center;
@@ -131,6 +132,7 @@ header {
   color: var(--color-accent);
 }
 
+/* Flexbox row of links with a gap between them. */
 .nav-links {
   display: flex;
   align-items: center;
@@ -265,6 +267,7 @@ header {
   gap: 16px;
 }
 
+/* Flexbox column: name/price, time, link and media stacked. */
 .service {
   display: flex;
   flex-direction: column;
@@ -281,6 +284,7 @@ header {
   transform: translateY(-3px);
 }
 
+/* Name on the left, price pushed to the right on the same row. */
 .service .top {
   display: flex;
   justify-content: space-between;
@@ -682,6 +686,7 @@ textarea {
   cursor: default;
 }
 
+/* Calendar: 7 equal columns, one per weekday. */
 .cal-grid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);   /* 7 days per week */
@@ -886,15 +891,16 @@ nav a{
 }
 
 
-/* ---------- Step 5: PayPal deposit ---------- */
-#paypal-buttons {
+/* ---------- Step 5: Square card form ---------- */
+.sq-card {
   max-width: 420px;
   margin: var(--space-md) 0 var(--space-sm);
-  background: #fff;           /* PayPal buttons read best on white */
+  background: #fff;           /* Square's card field reads best on white */
   border-radius: var(--radius);
-  padding: var(--space-sm);
+  padding: var(--space-sm) var(--space-sm) 0;
 }
-#paypal-buttons:empty { display: none; }
+.sq-card:empty { display: none; }
+#hold-btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
 #step-pay .btn { margin-top: var(--space-sm); margin-right: var(--space-xs); cursor: pointer; font: inherit; font-weight: 600; }
 button.btn-ghost { background: transparent; }  /* <button> defaults to a light background */
 
@@ -908,128 +914,7 @@ button.btn-ghost { background: transparent; }  /* <button> defaults to a light b
 }
 .book-link:hover { color: var(--color-accent-hover); }
 
-/* ---------- Unlimited Haircuts Membership (gold card on book.html) ---------- */
-:root { --gold-1: #f7d774; --gold-2: #d4a017; --gold-3: #a8790c; }
-
-.member { border-color: var(--gold-2); }
-
-.member-badge {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  width: 100%;
-  padding: 16px 20px;
-  border: 0;
-  border-radius: var(--radius);
-  background: linear-gradient(135deg, var(--gold-1), var(--gold-2) 55%, var(--gold-3));
-  color: #1a1305;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  box-shadow: 0 6px 22px rgba(212, 160, 23, 0.25);
-  transition: transform 0.15s, box-shadow 0.2s;
-}
-.member-badge:hover { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(212, 160, 23, 0.4); }
-.member-badge:focus-visible { outline: 3px solid var(--color-text); outline-offset: 3px; }
-
-.member-icon { width: 38px; height: 38px; flex: none; fill: #1a1305; }
-.member-text { display: flex; flex-direction: column; gap: 2px; }
-.member-title { font-family: var(--font-display); font-size: 1.6rem; letter-spacing: 0.04em; line-height: 1; }
-.member-price { font-size: 0.92rem; }
-
-.member-policy { margin-top: var(--space-sm); }
-.member-policy summary {
-  display: inline-block;
-  cursor: pointer;
-  color: var(--gold-1);
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.member-policy summary::-webkit-details-marker { display: none; }
-.member-policy ul { margin: var(--space-sm) 0 0; padding-left: 20px; color: var(--color-muted); line-height: 1.6; }
-.member-policy b { color: var(--color-text); }
-
-.member-active { margin-top: var(--space-sm); color: var(--gold-1); }
-.member-checkout { margin-top: var(--space-md); }
-.member-checkout input {
-  width: 100%; margin-top: 6px; padding: 12px 14px; font: inherit;
-  color: var(--color-text); background: var(--color-bg);
-  border: 1px solid var(--color-border); border-radius: 10px;
-}
-.member-checkout .row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-sm); }
-#member-paypal {
-  max-width: 420px; margin: var(--space-sm) 0;
-  background: #fff; border-radius: var(--radius); padding: var(--space-sm);
-}
-#member-paypal:empty { display: none; }
-
-.member-perk {
-  margin: var(--space-sm) 0; padding: var(--space-sm) var(--space-md);
-  border: 1px solid var(--gold-2); border-radius: var(--radius);
-  background: rgba(212, 160, 23, 0.08);
-}
-.member-perk .check { display: flex; align-items: center; gap: 10px; margin: 10px 0; cursor: pointer; }
-.member-perk .check input { width: 18px; height: 18px; accent-color: var(--gold-2); }
-#member-confirm:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
-
-@media (max-width: 760px) {
-  .member-checkout .row { grid-template-columns: 1fr; }
-  .member-title { font-size: 1.35rem; }
-}
-
-/* ---------- AI booking assistant (book.html) ---------- */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); border: 0; }
-
-.assistant h3 { display: flex; align-items: center; gap: 10px; }
-.ai-icon { width: 24px; height: 24px; fill: var(--gold-1); flex: none; }
-
-.chat-log {
-  display: flex; flex-direction: column; gap: 8px;
-  max-height: 320px; overflow-y: auto;
-  margin: var(--space-sm) 0; padding: 4px 2px;
-}
-.bubble {
-  max-width: 85%; padding: 10px 14px; border-radius: 16px;
-  line-height: 1.45; font-size: 0.95rem; white-space: pre-wrap;
-}
-.bubble.from-ai   { align-self: flex-start; background: var(--color-bg); border: 1px solid var(--color-border); border-bottom-left-radius: 4px; }
-.bubble.from-user { align-self: flex-end; background: var(--color-accent); color: #111; border-bottom-right-radius: 4px; }
-.bubble.typing { color: var(--color-muted); letter-spacing: 0.2em; animation: pulse 1s infinite; }
-@keyframes pulse { 50% { opacity: 0.4; } }
-
-.chat-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: var(--space-sm); }
-.chip {
-  padding: 8px 14px; border-radius: var(--radius-pill);
-  border: 1px solid var(--gold-2); background: transparent; color: var(--gold-1);
-  font: inherit; font-size: 0.88rem; cursor: pointer;
-}
-.chip:hover { background: rgba(212, 160, 23, 0.12); }
-
-.chat-form { display: flex; gap: 8px; }
-.chat-form input {
-  flex: 1; min-width: 0; padding: 12px 14px; font: inherit;
-  color: var(--color-text); background: var(--color-bg);
-  border: 1px solid var(--color-border); border-radius: var(--radius-pill);
-}
-.chat-form input:focus { outline: none; border-color: var(--gold-2); }
-.chat-form .btn { border: 0; cursor: pointer; font: inherit; font-weight: 600; }
-.chat-form .btn:disabled { opacity: 0.5; cursor: wait; }
-
-.step.flash { animation: flash 1.6s ease-out; }
-@keyframes flash { 0% { box-shadow: 0 0 0 3px var(--gold-2); } 100% { box-shadow: 0 0 0 0 transparent; } }
-
-@media (prefers-reduced-motion: reduce) {
-  .bubble.typing, .step.flash { animation: none; }
-}
-
-/* ---------- "Install app" button (added by app.js when installable) ---------- */
-.install-btn {
-  padding: 8px 16px; border-radius: var(--radius-pill);
-  border: 1px solid var(--gold-2); background: transparent; color: var(--gold-1);
-  font: inherit; font-weight: 600; cursor: pointer;
-}
-.install-btn:hover { background: rgba(212, 160, 23, 0.12); }
 
 /* Installed app: leave room for the phone's status bar */
 @media (display-mode: standalone) {
@@ -1038,3 +923,101 @@ button.btn-ghost { background: transparent; }  /* <button> defaults to a light b
 
 /* Grid children may shrink below their content width on phones */
 .booking > * { min-width: 0; }
+
+
+/* ==========================================================================
+   8c. ADMIN PAGE (admin.html) — Anthony's schedule editor
+   ========================================================================== */
+.admin #login { display: grid; gap: var(--space-sm); max-width: 380px; }
+.admin #login .btn,
+.admin .btn { border: 0; cursor: pointer; font: inherit; font-weight: 600; }
+.admin .btn-ghost { border: 1px solid var(--color-border); }
+.admin #editor { display: grid; gap: var(--space-md); }
+.admin .hint.first { margin: -8px 0 var(--space-sm); }
+
+.week { display: grid; gap: 10px; }
+.week-row {
+  display: grid;
+  grid-template-columns: 150px 1fr auto 1fr 64px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+}
+.week-row.is-closed { opacity: 0.6; }
+.week-row.bad { border-color: var(--color-red); }
+.week-row .to, .week-row .closed-tag { color: var(--color-muted); font-size: 0.85rem; }
+.week-row .closed-tag { color: var(--color-red); }
+.week-row input[type="time"] { width: 100%; min-width: 0; }
+.check { display: flex; align-items: center; gap: 10px; cursor: pointer; color: var(--color-text); font-size: 1rem; }
+.check input { width: 18px; height: 18px; accent-color: var(--color-accent); padding: 0; }
+
+.admin-add { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-sm); }
+.admin-add label { flex: 1 1 150px; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin-top: var(--space-sm); }
+.chip-item {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 6px 6px 14px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  font-size: 0.9rem;
+}
+.chips .empty { color: var(--color-muted); font-size: 0.9rem; }
+.chip-x {
+  width: 26px; height: 26px; border-radius: 50%;
+  border: 0; cursor: pointer; font: inherit; line-height: 1;
+  color: var(--color-text); background: var(--color-border);
+}
+.chip-x:hover { background: var(--color-red); }
+.hold-row {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-sm);
+  padding: var(--space-sm) 0; border-top: 1px solid var(--color-border);
+}
+.hold-row:first-child { border-top: 0; }
+.hold-row .btn { margin-left: var(--space-xs); cursor: pointer; font: inherit; font-weight: 600; }
+.block-day { padding: var(--space-sm) 0; border-top: 1px solid var(--color-border); }
+.block-day:first-child { border-top: 0; }
+.link-btn {
+  margin-top: 8px; padding: 0; border: 0; background: none; cursor: pointer;
+  font: inherit; font-size: 0.85rem; color: var(--color-muted); text-decoration: underline;
+}
+.link-btn:hover { color: var(--color-text); }
+
+.save-bar {
+  position: sticky; bottom: 12px; z-index: 5;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-surface);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+.save-bar .hint { margin: 0; }
+.save-bar > div { display: flex; gap: 8px; }
+.admin .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+@media (max-width: 640px) {
+  .week-row { grid-template-columns: 1fr 1fr; }
+  .week-row .check { grid-column: 1 / -1; }
+  .week-row .to { display: none; }
+  .week-row .closed-tag { grid-column: 1 / -1; }
+  .week-row .closed-tag:empty { display: none; }
+}
+
+/* ---------- Puerto Rican flag (footer on every page + About title) ---------- */
+.pr-flag {
+  height: 0.85em;              /* scales with the text it sits next to */
+  width: auto;
+  margin-left: 6px;
+  vertical-align: -0.1em;      /* lines the flag up with the letters */
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15);  /* thin edge so the white stripes show on the dark page */
+}
+.pr-flag-lg {
+  height: 0.7em;               /* a bit smaller next to the big Bebas title */
+  margin-left: 12px;
+  vertical-align: 0.05em;
+}
