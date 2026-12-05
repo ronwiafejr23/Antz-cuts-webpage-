@@ -1,43 +1,14 @@
-# I only publish the customer pages (Home, About, Contact, Book Now),
-# Anthony's admin page, the files they need, and the server that runs
-# booking + Square.
-# Everything else in my folder stays on my computer.
-
-# 1. Ignore everything...
-*
-!*/
-
-# 2. ...except these:
-!.gitignore
-!.env.example
-!package.json
-!server.js
-
-# Pages
-!index.html
-!about.html
-!contact.html
-!book.html
-# Anthony's schedule editor + no-show list (PIN protected)
-!admin.html
-
-# Styles and scripts the pages load
-!styles.css
-!booking.js
-!admin.js
-
-# Photos and videos used on the pages
-!IMG_3100.jpeg
-!IMG_3111.jpeg
-!IMG_3112.jpeg
-!IMG_5258.png
-!beard.mp4
-!me.mp4
-!shave.mp4
-
-# Icons (browser tab + home screen)
-!icons/apple-touch-icon.png
-!icons/favicon-32.png
+# Installed packages (npm install recreates them)
+node_modules/
 
 # Secrets never go up, even by accident
 .env
+
+# Data the server writes while running
+holds.json
+schedule.json
+
+# Local-only files
+_backup-*/
+*.zip
+.vscode/

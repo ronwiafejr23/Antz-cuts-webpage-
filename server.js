@@ -11,14 +11,19 @@
    charges a fee (from admin.html) if they don't show up.
 
    Run:   npm start      then open http://localhost:3000
-   Needs: Node 18+ (uses the built-in fetch), no npm packages.
+   Needs: Node 18+ (uses the built-in fetch) and Express (run npm install once).
    ========================================================================== */
 
-// Node's built-in modules: http = web server, fs = files, path = file paths, crypto = random ids.
-const http = require("http");
+// Node's built-in modules: fs = files, path = file paths, crypto = random ids.
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+// ---------- Express setup ----------
+const express = require("express");
+const app = express();
+
+app.use(express.json());                                  // turns JSON sent by the browser into req.body
+app.use(express.static(path.join(__dirname, "public")));  // serves my pages, CSS, JS and images from /public
 
 /* ---------- load .env (I wrote a tiny parser so I don't need dotenv) ---------- */
 const envFile = path.join(__dirname, ".env");
@@ -269,104 +274,95 @@ function checkPin(req) {
   pinFails.delete(ip);
 }
 
-/* ---------- tiny static file server ---------- */
 
-// File extension -> content type, so the browser knows what kind of file it's getting.
-const TYPES = {
-  ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript",
-  ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-  ".svg": "image/svg+xml", ".mp4": "video/mp4", ".ico": "image/x-icon",
-  ".webmanifest": "application/manifest+json",
-};
-// I never serve these over the web.
-const PRIVATE = new Set([".env", ".env.example", "server.js", "package.json", "deposits.json", "memberships.json", "holds.json", "start-server.bat", "render.yaml", "schedule.json"]);
+/* ---------- Express routes (my API) ---------- */
 
-// Sends a file from this folder ("/" means index.html).
-// Refuses private files and any path outside the folder.
-function serveStatic(req, res) {
-  const urlPath = decodeURIComponent(new URL(req.url, "http://x").pathname);
-  const file = path.normalize(path.join(__dirname, urlPath === "/" ? "index.html" : urlPath));
-  const name = path.basename(file);
-  if (!file.startsWith(__dirname) || PRIVATE.has(name) || name.startsWith(".")) {
-    res.writeHead(404); return res.end("Not found");
-  }
-  fs.stat(file, (err, stat) => {
-    if (err || !stat.isFile()) { res.writeHead(404); return res.end("Not found"); }
-    res.writeHead(200, { "Content-Type": TYPES[path.extname(file).toLowerCase()] || "application/octet-stream" });
-    fs.createReadStream(file).pipe(res);
-  });
-}
+// My own endpoint: Anthony's menu as JSON.
+const SERVICES = [
+  { id: "first",   name: "First Haircut (new clients)", price: 5,  minutes: 30 },
+  { id: "adult",   name: "Adult Haircut (12+)",         price: 20, minutes: 30 },
+  { id: "kids",    name: "Kids Haircut (11 & under)",   price: 15, minutes: 25 },
+  { id: "shave",   name: "Shave",                       price: 10, minutes: 20 },
+  { id: "beard",   name: "Beard",                       price: 5,  minutes: 5  },
+  { id: "beardmu", name: "Beard & Mustache",            price: 5,  minutes: 10 },
+  { id: "mus",     name: "Mustache",                    price: 5,  minutes: 5  },
+  { id: "brows",   name: "Eyebrows",                    price: 5,  minutes: 5  },
+  { id: "house",   name: "House Call",                  price: 45, minutes: 60 },
+];
 
-// Collects the request body and parses it as JSON (max about 100 KB).
-function readJson(req) {
-  return new Promise(resolve => {
-    let body = "";
-    req.on("data", c => { body += c; if (body.length > 1e5) req.destroy(); });
-    req.on("end", () => { try { resolve(JSON.parse(body || "{}")); } catch { resolve({}); } });
-  });
-}
+// GET /api/services -> the whole menu
+app.get("/api/services", (req, res) => {
+  res.json({ shop: "Antz Cuts", barber: "Anthony Williams", currency: "USD", services: SERVICES });
+});
 
-// Sends a JSON answer with a status code (200 = OK, 400s = bad request, 500s = server problem).
-function sendJson(res, status, data) {
-  res.writeHead(status, { "Content-Type": "application/json" });
-  res.end(JSON.stringify(data));
-}
+// GET /api/services/adult -> one service (:id is a route parameter)
+app.get("/api/services/:id", (req, res) => {
+  const service = SERVICES.find(s => s.id === req.params.id);
+  if (!service) return res.status(404).json({ error: "No service with that id." });
+  res.json(service);
+});
 
-/* ---------- routes ---------- */
+// Public Square IDs + the no-show fee, for booking.js.
+app.get("/api/config", async (req, res) => {
+  let loc = null;
+  try { loc = SQUARE_TOKEN ? await locationId() : null; } catch { }
+  res.json({ squareAppId: SQUARE_APP_ID, squareLocationId: loc, squareEnv: SQUARE_ENV,
+             noShowFee: NO_SHOW_FEE, currency: CURRENCY });
+});
 
-// Every request lands here. I check the method + URL and run the matching route.
-http.createServer(async (req, res) => {
-  try {
-    // Public Square IDs + the no-show fee, for booking.js.
-    if (req.method === "GET" && req.url === "/api/config") {
-      // The application ID and location ID are public by design; the access token never leaves this file.
-      let loc = null;
-      try { loc = SQUARE_TOKEN ? await locationId() : null; } catch { }
-      return sendJson(res, 200, { squareAppId: SQUARE_APP_ID, squareLocationId: loc, squareEnv: SQUARE_ENV,
-        noShowFee: NO_SHOW_FEE, currency: CURRENCY });
-    }
-    // Anyone can read the schedule (the booking page needs it); only Anthony's PIN can change it.
-    if (req.method === "GET" && req.url.split("?")[0] === "/api/schedule") {
-      return sendJson(res, 200, readSchedule());
-    }
-    // Admin: check the PIN.
-    if (req.method === "POST" && req.url === "/api/admin/login") {
-      checkPin(req);
-      return sendJson(res, 200, { ok: true });
-    }
-    // Admin: save new hours, days off and blocked times.
-    if (req.method === "POST" && req.url === "/api/admin/schedule") {
-      checkPin(req);
-      const clean = cleanSchedule(await readJson(req));
-      if (!clean) return sendJson(res, 400, { error: "Check the hours: every open day needs a closing time after its opening time." });
-      return sendJson(res, 200, saveSchedule(clean));
-    }
-    // Booking page: save the customer's card for no-show protection.
-    if (req.method === "POST" && req.url === "/api/hold") {
-      const { token, booking = {} } = await readJson(req);
-      return sendJson(res, 200, await holdSpot(token, booking));
-    }
-    // Anthony's no-show list on admin.html (PIN only).
-    if (req.method === "GET" && req.url === "/api/admin/holds") {
-      checkPin(req);
-      return sendJson(res, 200, readLog("holds.json").map(({ customerId, cardId, ...h }) => h).reverse().slice(0, 200));
-    }
-    // Admin: charge or release one hold, e.g. /api/admin/holds/abc123/charge.
-    const hold = req.url.match(/^\/api\/admin\/holds\/([A-Za-z0-9-]+)\/(charge|release)$/);
-    if (req.method === "POST" && hold) {
-      checkPin(req);
-      const h = hold[2] === "charge" ? await chargeNoShow(hold[1]) : await releaseHold(hold[1]);
-      const { customerId, cardId, ...safe } = h;
-      return sendJson(res, 200, safe);
-    }
-    // Anything else is a normal page, image or video.
-    if (req.method === "GET") return serveStatic(req, res);
-    sendJson(res, 404, { error: "Not found" });
-  } catch (err) {
-    if (!err.status || err.status >= 500) console.error(err);   // I skip logging normal stuff like a wrong PIN
-    sendJson(res, err.status || 500, { error: err.message });
-  }
-// Start the server on the port (3000 unless .env says otherwise).
-}).listen(PORT, () => {
-  console.log(`Antz Cuts running at http://localhost:${PORT}  (Square ${SQUARE_ENV.toUpperCase()}${SQUARE_TOKEN ? "" : " - add SQUARE_ACCESS_TOKEN to .env"}, schedule editor ${ADMIN_PIN ? "on at /admin.html" : "off - add ADMIN_PIN to .env"})`);
+// Anthony's hours, days off and blocked times (the booking page reads this).
+app.get("/api/schedule", (req, res) => {
+  res.json(readSchedule());
+});
+
+// Admin: check the PIN.
+app.post("/api/admin/login", (req, res) => {
+  checkPin(req);
+  res.json({ ok: true });
+});
+
+// Admin: save new hours, days off and blocked times.
+app.post("/api/admin/schedule", (req, res) => {
+  checkPin(req);
+  const clean = cleanSchedule(req.body);
+  if (!clean) return res.status(400).json({ error: "Check the hours: every open day needs a closing time after its opening time." });
+  res.json(saveSchedule(clean));
+});
+
+// Booking page: save the customer's card with Square ($0) for no-show protection.
+app.post("/api/hold", async (req, res) => {
+  const { token, booking = {} } = req.body || {};
+  res.json(await holdSpot(token, booking));
+});
+
+// Admin: list saved cards (I never send the Square customer/card ids to the browser).
+app.get("/api/admin/holds", (req, res) => {
+  checkPin(req);
+  res.json(readLog("holds.json").map(({ customerId, cardId, ...h }) => h).reverse().slice(0, 200));
+});
+
+// Admin: charge or release one hold, e.g. POST /api/admin/holds/abc123/charge
+app.post("/api/admin/holds/:id/:action", async (req, res) => {
+  checkPin(req);
+  const { id, action } = req.params;
+  if (action !== "charge" && action !== "release") return res.status(404).json({ error: "Not found" });
+  const h = action === "charge" ? await chargeNoShow(id) : await releaseHold(id);
+  const { customerId, cardId, ...safe } = h;
+  res.json(safe);
+});
+
+// Any other /api address -> JSON 404
+app.use("/api", (req, res) => {
+  res.status(404).json({ error: "Not found" });
+});
+
+// Error handler: Express sends any thrown error here (wrong PIN, Square problem...).
+app.use((err, req, res, next) => {
+  if (!err.status || err.status >= 500) console.error(err);
+  res.status(err.status || 500).json({ error: err.message });
+});
+
+// Start the server.
+app.listen(PORT, () => {
+  console.log(`Antz Cuts running at http://localhost:${PORT}`);
 });
